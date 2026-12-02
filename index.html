@@ -31,10 +31,6 @@
     <label for="dipendente">Dipendente</label>
     <select id="dipendente">
       <option value="">-- Seleziona dipendente --</option>
-      <option value="Niutta Alba">Niutta Alba</option>
-      <option value="Esposito Giovanna">Esposito Giovanna</option>
-      <option value="Tagliaferri Jessica">Tagliaferri Jessica</option>
-      <option value="Albano Armando">Albano Armando</option>
     </select>
 
     <div class="badge" id="statoCredenziale">Stato biometria: seleziona un dipendente</div>
@@ -53,12 +49,10 @@
   </div>
 
   <script>
-    // 1. URL /exec configurato per la tua Web App Google Apps Script
     const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxwPRK-mdwprDl7JvCimQGzSvmRmlMQ1ITw3vgym-2P4DfKurWzbDJdSEVwVtkK-Jfbzw/exec';
-    // 2. Token dispositivo già configurato (identico a DEVICE_SECRET in Codice_AppsScript-v2.js)
     const EXPECTED_TOKEN = 'CUPA44_F37138BAA6AF724E';
+    const FALLBACK_DIPENDENTI = ['Niutta Alba', 'Esposito Giovanna', 'Tagliaferri Jessica', 'Albano Armando', 'Antonio Esposito'];
 
-    // 3. Coordinate esatte Via Cupa Carbone 44, Napoli
     const SEDE_CONFIG = {
       nome: 'Via Cupa Carbone 44, Napoli',
       lat: 40.87404,
@@ -73,14 +67,47 @@
     }
 
     const savedToken = localStorage.getItem('kiosk_auth_token');
-    if (savedToken !== EXPECTED_TOKEN) {
+    const isAuthorized = savedToken === EXPECTED_TOKEN;
+    const selectDip = document.getElementById('dipendente');
+
+    if (!isAuthorized) {
       document.getElementById('appCard').innerHTML = `
         <h2>Accesso Negato</h2>
         <p class="sub">Questo dispositivo non è autorizzato all'apertura del link presenze.</p>
       `;
+    } else {
+      caricaDipendentiDaSheet();
     }
 
-    const selectDip = document.getElementById('dipendente');
+    function popolaSelectDipendenti(listaNomi) {
+      const currentVal = selectDip.value;
+      selectDip.innerHTML = '<option value="">-- Seleziona dipendente --</option>';
+      listaNomi.forEach(nome => {
+        const opt = document.createElement('option');
+        opt.value = nome;
+        opt.textContent = nome;
+        selectDip.appendChild(opt);
+      });
+      if (currentVal && listaNomi.includes(currentVal)) {
+        selectDip.value = currentVal;
+      }
+      aggiornaStatoCredenziale();
+    }
+
+    async function caricaDipendentiDaSheet() {
+      popolaSelectDipendenti(FALLBACK_DIPENDENTI);
+      try {
+        const endpoint = `${APPS_SCRIPT_URL}?action=dipendenti&token=${encodeURIComponent(EXPECTED_TOKEN)}`;
+        const resp = await fetch(endpoint, { cache: 'no-store' });
+        const data = await resp.json();
+        if (data.ok && Array.isArray(data.dipendenti) && data.dipendenti.length > 0) {
+          popolaSelectDipendenti(data.dipendenti);
+        }
+      } catch (err) {
+        console.warn('Uso elenco locale di fallback:', err);
+      }
+    }
+
     selectDip.addEventListener('change', aggiornaStatoCredenziale);
 
     function credKey(nome) {
